@@ -9,8 +9,8 @@
 <title>Mein Cockpit</title>
 <style>
 :root{
-  --navy:#0f1f3d; --navy2:#1a2f55; --bg:#f3f4f7; --card:#ffffff; --ink:#15203a; --muted:#66708a;
-  --line:#dde1ea; --accent:#e0557a; --accent-soft:#fde7ee; --ok:#1f7a4d; --danger:#b42318;
+  --navy:#0f1f3d; --bg:#f3f4f7; --card:#ffffff; --ink:#15203a; --muted:#66708a;
+  --line:#dde1ea; --accent:#e0557a; --ok:#1f7a4d; --danger:#b42318;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
@@ -60,7 +60,7 @@ input,select{font:inherit;font-size:16px;color:var(--ink);background:#fff;border
 .tab[aria-selected="true"]{color:var(--navy)}
 .tab[aria-selected="true"] .ic{color:var(--accent)}
 .hint{font-size:13px;color:var(--muted);margin:8px 4px 0}
-.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 84px);transform:translateX(-50%);background:var(--navy);color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 84px);transform:translateX(-50%);background:var(--navy);color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90%;text-align:center}
 .toast.show{opacity:1}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #8fb4ff;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -75,21 +75,22 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
   </div>
   <main id="view"></main>
   <nav class="tabs" role="tablist" aria-label="Bereiche">
-    <button class="tab" role="tab" data-tab="heute">&#9733;<span>Heute</span></button>
-    <button class="tab" role="tab" data-tab="projekte">&#9638;<span>Projekte</span></button>
-    <button class="tab" role="tab" data-tab="todos">&#10003;<span>To-dos</span></button>
-    <button class="tab" role="tab" data-tab="ideen">&#9998;<span>Ideen</span></button>
+    <button class="tab" role="tab" data-tab="heute"><span class="ic">&#9733;</span><span>Heute</span></button>
+    <button class="tab" role="tab" data-tab="projekte"><span class="ic">&#9638;</span><span>Projekte</span></button>
+    <button class="tab" role="tab" data-tab="todos"><span class="ic">&#10003;</span><span>To-dos</span></button>
+    <button class="tab" role="tab" data-tab="ideen"><span class="ic">&#9998;</span><span>Ideen</span></button>
   </nav>
 </div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script>
 const KEY = "cockpit-v1";
+const SYNC_KEY = "cockpit-sync-v1";
 const PRIO = { hoch: "Hoch", mittel: "Mittel", niedrig: "Niedrig" };
 const MAX_TODAY = 3;
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 
-// Laden: localStorage, falls verfuegbar. Ohne Speicher laeuft die App trotzdem im Arbeitsspeicher.
+// Daten laden (localStorage, falls verfuegbar)
 let state;
 try { state = JSON.parse(localStorage.getItem(KEY)) || null; } catch (e) { state = null; }
 if (!state) {
@@ -101,6 +102,11 @@ if (!state) {
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
 
+let syncCfg = null;
+try { syncCfg = JSON.parse(localStorage.getItem(SYNC_KEY)) || null; } catch (e) { syncCfg = null; }
+function saveSyncCfg(cfg) { syncCfg = cfg; try { localStorage.setItem(SYNC_KEY, JSON.stringify(cfg)); } catch (e) {} }
+const syncReady = () => !!(syncCfg && syncCfg.url && syncCfg.token);
+
 let tab = "heute";
 let filter = "offen";
 let openProject = null;
@@ -110,13 +116,77 @@ const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;"
 const todayISO = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 const fmtDate = (iso) => new Date(iso + "T00:00:00").toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" });
 const projName = (id) => (state.projects.find(p => p.id === id) || {}).name || "";
+const listIdOf = (t) => { const p = state.projects.find(x => x.id === t.projectId); return p ? p.gid : null; };
 
 let toastTimer;
 function toast(msg) {
   const t = $("#toast"); t.textContent = msg; t.classList.add("show");
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 1600);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 1800);
 }
 
+// ---------- Google-Tasks-Verbindung ----------
+async function callBridge(action, payload) {
+  const res = await fetch(syncCfg.url, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({ token: syncCfg.token, action, ...payload })
+  });
+  const data = await res.json();
+  if (data.error) throw new Error(data.error);
+  return data;
+}
+function pushComplete(t) {
+  const listId = listIdOf(t);
+  if (!syncReady() || !t.gid || !listId) return;
+  callBridge("complete", { listId, taskId: t.gid, done: t.done }).catch(() => toast("Google Tasks: Änderung nicht übertragen"));
+}
+function pushDelete(t) {
+  const listId = listIdOf(t);
+  if (!syncReady() || !t.gid || !listId) return;
+  callBridge("delete", { listId, taskId: t.gid }).catch(() => toast("Google Tasks: Löschen fehlgeschlagen"));
+}
+function pushCreate(t) {
+  const listId = listIdOf(t);
+  if (!syncReady() || !listId) return;
+  callBridge("create", { listId, title: t.title, due: t.due })
+    .then(d => { t.gid = d.id; save(); })
+    .catch(() => toast("Google Tasks: Anlegen fehlgeschlagen"));
+}
+async function syncNow() {
+  if (!syncReady()) return;
+  try {
+    const url = new URL(syncCfg.url);
+    url.searchParams.set("token", syncCfg.token);
+    const res = await fetch(url.toString());
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    const seen = new Set();
+    let added = 0;
+    for (const list of (data.items || [])) {
+      let p = state.projects.find(x => x.gid === list.id);
+      if (!p) { p = { id: uid(), name: list.title || "Liste", gid: list.id }; state.projects.push(p); }
+      for (const it of (list.items || [])) {
+        seen.add(it.id);
+        const dueLocal = it.due ? it.due.slice(0, 10) : "";
+        const ex = state.tasks.find(t => t.gid === it.id);
+        if (ex) {
+          ex.title = it.title; ex.due = dueLocal; ex.done = false; ex.projectId = p.id;
+        } else {
+          state.tasks.push({ id: uid(), gid: it.id, title: it.title, projectId: p.id, due: dueLocal, prio: "mittel", done: false, today: false });
+          added++;
+        }
+      }
+    }
+    // Was auf Google nicht mehr offen ist, gilt hier als erledigt
+    for (const t of state.tasks) if (t.gid && !seen.has(t.gid)) t.done = true;
+    save(); render();
+    toast(`Synchronisiert, ${added} neu`);
+  } catch (err) {
+    toast("Synchronisierung fehlgeschlagen");
+  }
+}
+
+// ---------- Ansichten ----------
 function isOverdue(t) { return t.due && !t.done && t.due < todayISO(); }
 function taskLine(t, opts = {}) {
   const meta = [];
@@ -183,6 +253,15 @@ function renderProjekte() {
   }
   return `
     <div class="card" style="margin-top:8px;margin-bottom:12px">
+      <div style="font-weight:650;margin-bottom:8px">Google-Tasks-Verbindung</div>
+      <form id="formSync" class="form" style="margin:0">
+        <input id="syncUrl" type="url" placeholder="Apps-Script-Adresse" value="${esc(syncCfg ? syncCfg.url : "")}" required>
+        <input id="syncToken" type="password" placeholder="Geheimer Schlüssel" value="${esc(syncCfg ? syncCfg.token : "")}" required>
+        <div class="row"><button class="btn" type="submit">Speichern und synchronisieren</button></div>
+      </form>
+      <div class="hint">${syncReady() ? "Verbunden. Änderungen werden automatisch übertragen." : "Noch nicht verbunden."}</div>
+    </div>
+    <div class="card" style="margin-bottom:12px">
       <label class="btn ghost" style="display:flex;justify-content:center;align-items:center;cursor:pointer;width:100%">Google-Tasks-Export importieren<input id="gtImport" type="file" accept=".json,application/json" hidden></label>
       <div class="hint">Wähle die Datei Tasks.json aus dem Takeout-Export. Jede Liste wird ein Projekt, offene Aufgaben werden übernommen. Erneutes Importieren doppelt keine Aufgaben.</div>
     </div>
@@ -243,6 +322,7 @@ function render() {
   $("#view").innerHTML = views[tab]();
 }
 
+// ---------- Ereignisse ----------
 document.querySelector(".tabs").addEventListener("click", (e) => {
   const b = e.target.closest(".tab"); if (!b) return;
   tab = b.dataset.tab; openProject = null; render(); window.scrollTo(0, 0);
@@ -251,7 +331,7 @@ document.querySelector(".tabs").addEventListener("click", (e) => {
 document.addEventListener("click", (e) => {
   const el = e.target.closest("button"); if (!el || el.classList.contains("tab")) return;
   const d = el.dataset;
-  if (d.toggle) { const t = state.tasks.find(x => x.id === d.toggle); if (t) t.done = !t.done; }
+  if (d.toggle) { const t = state.tasks.find(x => x.id === d.toggle); if (t) { t.done = !t.done; pushComplete(t); } }
   else if (d.star) {
     const t = state.tasks.find(x => x.id === d.star);
     if (t) {
@@ -259,7 +339,7 @@ document.addEventListener("click", (e) => {
       t.today = !t.today;
     }
   }
-  else if (d.del) { state.tasks = state.tasks.filter(x => x.id !== d.del); toast("Gelöscht"); }
+  else if (d.del) { const t = state.tasks.find(x => x.id === d.del); if (t) pushDelete(t); state.tasks = state.tasks.filter(x => x.id !== d.del); toast("Gelöscht"); }
   else if (d.delidea) { state.ideas = state.ideas.filter(x => x.id !== d.delidea); toast("Idee gelöscht"); }
   else if (d.filter) filter = d.filter;
   else if (d.open) openProject = d.open;
@@ -292,11 +372,7 @@ document.addEventListener("change", async (e) => {
     };
     for (const list of lists) {
       let p = state.projects.find(x => x.gid === list.id);
-      if (!p) {
-        p = { id: uid(), name: list.title || "Liste", gid: list.id };
-        state.projects.push(p);
-        newProjects++;
-      }
+      if (!p) { p = { id: uid(), name: list.title || "Liste", gid: list.id }; state.projects.push(p); newProjects++; }
       for (const it of (list.items || [])) {
         if (!it.title || it.status === "completed" || knownIds.has(it.id)) continue;
         const dueRaw = it.due || (it.scheduled_time && it.scheduled_time[0] && it.scheduled_time[0].start) || "";
@@ -308,8 +384,7 @@ document.addEventListener("change", async (e) => {
         newTasks++;
       }
     }
-    save();
-    render();
+    save(); render();
     toast(`Import: ${newTasks} Aufgaben, ${newProjects} neue Projekte`);
   } catch (err) {
     toast("Datei konnte nicht gelesen werden");
@@ -325,12 +400,19 @@ document.addEventListener("submit", (e) => {
     state.projects.push({ id: uid(), name }); toast("Projekt angelegt");
   } else if (f === "formTodo") {
     const title = $("#tTitle").value.trim(); if (!title) return;
-    state.tasks.push({ id: uid(), title, projectId: $("#tProj").value || null, due: $("#tDue").value || "", prio: $("#tPrio").value, done: false, today: false });
-    toast("To-do hinzugefügt");
+    const nt = { id: uid(), title, projectId: $("#tProj").value || null, due: $("#tDue").value || "", prio: $("#tPrio").value, done: false, today: false };
+    state.tasks.push(nt); pushCreate(nt); toast("To-do hinzugefügt");
   } else if (f === "formProjTask") {
     const title = $("#ptTitle").value.trim(); if (!title) return;
-    state.tasks.push({ id: uid(), title, projectId: openProject, due: "", prio: "mittel", done: false, today: false });
-    toast("Aufgabe hinzugefügt");
+    const nt = { id: uid(), title, projectId: openProject, due: "", prio: "mittel", done: false, today: false };
+    state.tasks.push(nt); pushCreate(nt); toast("Aufgabe hinzugefügt");
+  } else if (f === "formSync") {
+    const url = $("#syncUrl").value.trim();
+    const token = $("#syncToken").value.trim();
+    if (!url || !token) return;
+    saveSyncCfg({ url, token });
+    syncNow();
+    return;
   } else if (f === "formIdee") {
     const text = $("#iText").value.trim(); if (!text) return;
     state.ideas.unshift({ id: uid(), text }); toast("Idee gespeichert");
@@ -339,6 +421,7 @@ document.addEventListener("submit", (e) => {
 });
 
 render();
+if (syncReady()) syncNow();
 </script>
 </body>
 </html>
