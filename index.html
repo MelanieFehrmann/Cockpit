@@ -182,6 +182,10 @@ function renderProjekte() {
       ${list.length ? `<ul class="stack">${list.map(t => taskLine(t, { star: true })).join("")}</ul>` : `<div class="empty">Noch keine Aufgaben in diesem Projekt.</div>`}`;
   }
   return `
+    <div class="card" style="margin-top:8px;margin-bottom:12px">
+      <label class="btn ghost" style="display:flex;justify-content:center;align-items:center;cursor:pointer;width:100%">Google-Tasks-Export importieren<input id="gtImport" type="file" accept=".json,application/json" hidden></label>
+      <div class="hint">Wähle die Datei Tasks.json aus dem Takeout-Export. Jede Liste wird ein Projekt, offene Aufgaben werden übernommen. Erneutes Importieren doppelt keine Aufgaben.</div>
+    </div>
     <form id="formProject" class="form" style="margin-top:8px">
       <div class="row"><input id="pName" placeholder="Neues Projekt" maxlength="60" required><button class="btn" type="submit">Anlegen</button></div>
     </form>
@@ -267,6 +271,50 @@ document.addEventListener("click", (e) => {
   }
   else return;
   save(); render();
+});
+
+// Import aus Google-Tasks-Export (Takeout, Tasks.json)
+document.addEventListener("change", async (e) => {
+  if (e.target.id !== "gtImport") return;
+  const input = e.target;
+  const file = input.files && input.files[0];
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    const lists = Array.isArray(data.items) ? data.items : [];
+    const knownIds = new Set(state.tasks.filter(t => t.gid).map(t => t.gid));
+    let newProjects = 0, newTasks = 0;
+    const toLocalISO = (iso) => {
+      const d = new Date(iso);
+      if (isNaN(d)) return "";
+      d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+      return d.toISOString().slice(0, 10);
+    };
+    for (const list of lists) {
+      let p = state.projects.find(x => x.gid === list.id);
+      if (!p) {
+        p = { id: uid(), name: list.title || "Liste", gid: list.id };
+        state.projects.push(p);
+        newProjects++;
+      }
+      for (const it of (list.items || [])) {
+        if (!it.title || it.status === "completed" || knownIds.has(it.id)) continue;
+        const dueRaw = it.due || (it.scheduled_time && it.scheduled_time[0] && it.scheduled_time[0].start) || "";
+        state.tasks.push({
+          id: uid(), gid: it.id, title: it.title, projectId: p.id,
+          due: dueRaw ? toLocalISO(dueRaw) : "", prio: "mittel", done: false, today: false
+        });
+        knownIds.add(it.id);
+        newTasks++;
+      }
+    }
+    save();
+    render();
+    toast(`Import: ${newTasks} Aufgaben, ${newProjects} neue Projekte`);
+  } catch (err) {
+    toast("Datei konnte nicht gelesen werden");
+  }
+  input.value = "";
 });
 
 document.addEventListener("submit", (e) => {
