@@ -170,9 +170,9 @@ async function syncNow() {
         const dueLocal = it.due ? it.due.slice(0, 10) : "";
         const ex = state.tasks.find(t => t.gid === it.id);
         if (ex) {
-          ex.title = it.title; ex.due = dueLocal; ex.done = false; ex.projectId = p.id;
+          ex.title = it.title; ex.due = dueLocal; ex.done = false; ex.projectId = p.id; ex.link = it.link || "";
         } else {
-          state.tasks.push({ id: uid(), gid: it.id, title: it.title, projectId: p.id, due: dueLocal, prio: "mittel", done: false, today: false });
+          state.tasks.push({ id: uid(), gid: it.id, title: it.title, projectId: p.id, due: dueLocal, link: it.link || "", prio: "mittel", done: false, today: false });
           added++;
         }
       }
@@ -191,6 +191,7 @@ function isOverdue(t) { return t.due && !t.done && t.due < todayISO(); }
 function taskLine(t, opts = {}) {
   const meta = [];
   if (t.projectId) meta.push(esc(projName(t.projectId)));
+  if (t.link) meta.push(`<a href="${esc(t.link)}" target="_blank" rel="noopener" style="color:var(--accent);font-weight:600">✉ Mail öffnen</a>`);
   if (t.due) meta.push(isOverdue(t) ? `<span class="over">Überfällig, ${fmtDate(t.due)}</span>` : `Fällig ${fmtDate(t.due)}`);
   meta.push(PRIO[t.prio]);
   return `
