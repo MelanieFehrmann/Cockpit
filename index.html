@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f1f3d">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Cockpit">
-<title>Mein Cockpit</title>
+<meta name="apple-mobile-web-app-title" content="Melle - Dein Tag">
+<title>Melle - Dein Tag</title>
 <style>
 :root{
   --navy:#0f1f3d; --bg:#f3f4f7; --card:#ffffff; --ink:#15203a; --muted:#66708a;
@@ -69,7 +69,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 <body>
 <div class="app">
   <div class="top">
-    <h1>Mein Cockpit</h1>
+    <h1>Melle - Dein Tag</h1>
     <div class="date" id="date"></div>
     <div class="stats" id="stats"></div>
   </div>
@@ -310,7 +310,9 @@ function renderIdeen() {
     </form>
     <h2>Ideen</h2>
     ${state.ideas.length ? `<ul class="stack">${state.ideas.map(i => `
-      <li class="item"><div class="body"><div class="t">${esc(i.text)}</div></div>
+      <li class="item"><div class="body"><div class="t">${esc(i.text)}</div>
+      <select data-idea-proj="${i.id}" aria-label="Projekt für To-do" style="margin-top:8px"><option value="">Ohne Projekt</option>${state.projects.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select>
+      <div class="row" style="margin-top:8px"><button class="btn ghost small" data-idea-todo="${i.id}">Zu To-do</button><button class="btn ghost small" data-idea-project="${i.id}">Zu Projekt</button></div></div>
       <button class="del" data-delidea="${i.id}" aria-label="Idee löschen">&times;</button></li>`).join("")}</ul>`
       : `<div class="empty">Noch keine Ideen.</div>`}`;
 }
@@ -340,6 +342,24 @@ document.addEventListener("click", (e) => {
     }
   }
   else if (d.del) { const t = state.tasks.find(x => x.id === d.del); if (t) pushDelete(t); state.tasks = state.tasks.filter(x => x.id !== d.del); toast("Gelöscht"); }
+  else if (d.ideaTodo) {
+    const i = state.ideas.find(x => x.id === d.ideaTodo);
+    const sel = document.querySelector(`[data-idea-proj="${d.ideaTodo}"]`);
+    if (i) {
+      const nt = { id: uid(), title: i.text, projectId: sel && sel.value ? sel.value : null, due: "", prio: "mittel", done: false, today: false };
+      state.tasks.push(nt); pushCreate(nt);
+      state.ideas = state.ideas.filter(x => x.id !== d.ideaTodo);
+      tab = "todos"; toast("Als To-do übernommen");
+    }
+  }
+  else if (d.ideaProject) {
+    const i = state.ideas.find(x => x.id === d.ideaProject);
+    if (i) {
+      state.projects.push({ id: uid(), name: i.text.slice(0, 60) });
+      state.ideas = state.ideas.filter(x => x.id !== d.ideaProject);
+      tab = "projekte"; openProject = null; toast("Als Projekt angelegt");
+    }
+  }
   else if (d.delidea) { state.ideas = state.ideas.filter(x => x.id !== d.delidea); toast("Idee gelöscht"); }
   else if (d.filter) filter = d.filter;
   else if (d.open) openProject = d.open;
