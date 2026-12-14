@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1f3d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cockpit">
+<title>Mein Cockpit</title>
+<style>
+:root{
+  --navy:#0f1f3d; --navy2:#1a2f55; --bg:#f3f4f7; --card:#ffffff; --ink:#15203a; --muted:#66708a;
+  --line:#dde1ea; --accent:#e0557a; --accent-soft:#fde7ee; --ok:#1f7a4d; --danger:#b42318;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+.app{max-width:560px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column}
+.top{background:var(--navy);color:#fff;padding:calc(env(safe-area-inset-top) + 18px) 20px 20px}
+.top h1{font-size:26px;letter-spacing:-.01em}
+.top .date{color:#b8c3dc;font-size:14px;margin-top:4px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:18px}
+.stat b{display:block;font-size:24px;font-variant-numeric:tabular-nums}
+.stat span{font-size:12px;color:#b8c3dc}
+.stat.hot b{color:#ff8fab}
+main{flex:1;padding:16px 16px calc(env(safe-area-inset-bottom) + 96px)}
+h2{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:18px 4px 10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+.stack{list-style:none;display:grid;gap:8px}
+.item{display:flex;align-items:flex-start;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+.item.done .t{text-decoration:line-through;color:var(--muted)}
+.item.done{background:#fafbfc}
+.t{font-size:16px;line-height:1.35;word-break:break-word}
+.meta{font-size:13px;color:var(--muted);margin-top:4px;display:flex;flex-wrap:wrap;gap:4px 10px}
+.meta .over{color:var(--danger);font-weight:600}
+.body{flex:1;min-width:0}
+.btn{appearance:none;border:0;background:var(--accent);color:#fff;font:inherit;font-weight:600;font-size:15px;padding:0 16px;border-radius:12px;min-height:46px;cursor:pointer}
+.btn:active{opacity:.9}
+.btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
+.btn.small{min-height:38px;padding:0 12px;font-size:14px}
+.round{appearance:none;border:2px solid #b8bfcf;background:#fff;width:26px;height:26px;border-radius:50%;flex:0 0 26px;display:grid;place-items:center;color:#fff;font-size:14px;font-weight:700;cursor:pointer;padding:0;margin-top:1px}
+.item.done .round{background:var(--ok);border-color:var(--ok)}
+.star{appearance:none;background:none;border:0;font-size:22px;line-height:1;cursor:pointer;padding:0 2px;color:#b8bfcf;flex:0 0 auto}
+.star[aria-pressed="true"]{color:var(--accent)}
+.del{appearance:none;background:none;border:0;color:#8a92a6;font-size:22px;cursor:pointer;padding:0 4px;flex:0 0 auto}
+input,select{font:inherit;font-size:16px;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:12px;padding:0 14px;min-height:46px;width:100%}
+.form{display:grid;gap:8px;margin-bottom:12px}
+.row{display:flex;gap:8px}
+.row>*{flex:1;min-width:0}
+.row .btn{flex:0 0 auto}
+.chips{display:flex;gap:8px;overflow-x:auto;margin-bottom:12px}
+.chip{appearance:none;border:1px solid var(--line);background:#fff;color:var(--ink);font:inherit;font-size:14px;font-weight:600;padding:8px 14px;border-radius:99px;cursor:pointer;white-space:nowrap;min-height:38px}
+.chip[aria-pressed="true"]{background:var(--navy);border-color:var(--navy);color:#fff}
+.bar{height:6px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:10px}
+.bar span{display:block;height:100%;background:var(--accent);border-radius:99px}
+.empty{text-align:center;color:var(--muted);padding:24px 12px;border:1px dashed #c9cfdc;border-radius:16px;font-size:15px}
+.tabs{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:560px;background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding:6px 6px calc(env(safe-area-inset-bottom) + 6px)}
+.tab{appearance:none;background:none;border:0;font:inherit;font-size:12px;font-weight:600;color:var(--muted);padding:8px 0;cursor:pointer;display:grid;gap:2px;justify-items:center;min-height:52px}
+.tab .ic{font-size:20px;line-height:1}
+.tab[aria-selected="true"]{color:var(--navy)}
+.tab[aria-selected="true"] .ic{color:var(--accent)}
+.hint{font-size:13px;color:var(--muted);margin:8px 4px 0}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 84px);transform:translateX(-50%);background:var(--navy);color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.show{opacity:1}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #8fb4ff;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top">
+    <h1>Mein Cockpit</h1>
+    <div class="date" id="date"></div>
+    <div class="stats" id="stats"></div>
+  </div>
+  <main id="view"></main>
+  <nav class="tabs" role="tablist" aria-label="Bereiche">
+    <button class="tab" role="tab" data-tab="heute">&#9733;<span>Heute</span></button>
+    <button class="tab" role="tab" data-tab="projekte">&#9638;<span>Projekte</span></button>
+    <button class="tab" role="tab" data-tab="todos">&#10003;<span>To-dos</span></button>
+    <button class="tab" role="tab" data-tab="ideen">&#9998;<span>Ideen</span></button>
+  </nav>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script>
+const KEY = "cockpit-v1";
+const PRIO = { hoch: "Hoch", mittel: "Mittel", niedrig: "Niedrig" };
+const MAX_TODAY = 3;
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+
+// Laden: localStorage, falls verfuegbar. Ohne Speicher laeuft die App trotzdem im Arbeitsspeicher.
+let state;
+try { state = JSON.parse(localStorage.getItem(KEY)) || null; } catch (e) { state = null; }
+if (!state) {
+  state = {
+    projects: [{ id: uid(), name: "Startklar" }],
+    tasks: [{ id: uid(), title: "Erstes To-do anlegen", projectId: null, due: "", prio: "mittel", done: false, today: true }],
+    ideas: []
+  };
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+
+let tab = "heute";
+let filter = "offen";
+let openProject = null;
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const todayISO = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+const fmtDate = (iso) => new Date(iso + "T00:00:00").toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" });
+const projName = (id) => (state.projects.find(p => p.id === id) || {}).name || "";
+
+let toastTimer;
+function toast(msg) {
+  const t = $("#toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 1600);
+}
+
+function isOverdue(t) { return t.due && !t.done && t.due < todayISO(); }
+function taskLine(t, opts = {}) {
+  const meta = [];
+  if (t.projectId) meta.push(esc(projName(t.projectId)));
+  if (t.due) meta.push(isOverdue(t) ? `<span class="over">Überfällig, ${fmtDate(t.due)}</span>` : `Fällig ${fmtDate(t.due)}`);
+  meta.push(PRIO[t.prio]);
+  return `
+    <li class="item ${t.done ? "done" : ""}">
+      <button class="round" data-toggle="${t.id}" aria-label="Erledigt umschalten: ${esc(t.title)}" aria-pressed="${t.done}">${t.done ? "&#10003;" : ""}</button>
+      <div class="body">
+        <div class="t">${esc(t.title)}</div>
+        <div class="meta">${meta.join("<span>·</span>")}</div>
+      </div>
+      ${opts.star ? `<button class="star" data-star="${t.id}" aria-pressed="${t.today}" aria-label="Für heute markieren">${t.today ? "&#9733;" : "&#9734;"}</button>` : ""}
+      <button class="del" data-del="${t.id}" aria-label="Löschen: ${esc(t.title)}">&times;</button>
+    </li>`;
+}
+
+function renderStats() {
+  const open = state.tasks.filter(t => !t.done);
+  const todays = state.tasks.filter(t => t.today);
+  const doneToday = todays.filter(t => t.done).length;
+  const overdue = open.filter(isOverdue).length;
+  $("#stats").innerHTML = `
+    <div class="stat"><b>${doneToday}/${todays.length}</b><span>für heute</span></div>
+    <div class="stat ${overdue ? "hot" : ""}"><b>${overdue}</b><span>überfällig</span></div>
+    <div class="stat"><b>${open.length}</b><span>offen gesamt</span></div>`;
+  $("#date").textContent = new Date().toLocaleDateString("de-DE", { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" });
+}
+
+function renderHeute() {
+  const todays = state.tasks.filter(t => t.today).sort((a, b) => a.done - b.done);
+  const pct = todays.length ? Math.round(todays.filter(t => t.done).length / todays.length * 100) : 0;
+  const overdue = state.tasks.filter(isOverdue).sort((a, b) => a.due.localeCompare(b.due));
+  return `
+    <h2>Deine ${MAX_TODAY} für heute</h2>
+    <div class="card">
+      <div class="hint" style="margin:0">Wähle bis zu ${MAX_TODAY} Aufgaben mit dem Stern in den To-dos.</div>
+      <div class="bar"><span style="width:${pct}%"></span></div>
+    </div>
+    ${todays.length ? `<ul class="stack" style="margin-top:8px">${todays.map(t => taskLine(t, { star: true })).join("")}</ul>`
+      : `<div class="empty" style="margin-top:8px">Noch nichts ausgewählt.</div>`}
+    ${overdue.length ? `<h2>Überfällig</h2><ul class="stack">${overdue.map(t => taskLine(t, { star: true })).join("")}</ul>` : ""}`;
+}
+
+function renderProjekte() {
+  if (openProject) {
+    const p = state.projects.find(x => x.id === openProject);
+    if (!p) { openProject = null; return renderProjekte(); }
+    const list = state.tasks.filter(t => t.projectId === p.id);
+    const done = list.filter(t => t.done).length;
+    const pct = list.length ? Math.round(done / list.length * 100) : 0;
+    return `
+      <div class="row" style="margin-bottom:12px;align-items:center">
+        <button class="btn ghost small" data-back>&larr; Zurück</button>
+        <div style="flex:1;font-weight:700;font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name)}</div>
+        <button class="btn ghost small" data-delproject="${p.id}">Löschen</button>
+      </div>
+      <div class="card"><div>${done} von ${list.length} erledigt</div><div class="bar"><span style="width:${pct}%"></span></div></div>
+      <form id="formProjTask" class="form" style="margin-top:12px">
+        <div class="row"><input id="ptTitle" placeholder="Aufgabe in ${esc(p.name)}" maxlength="200" required><button class="btn" type="submit">+</button></div>
+      </form>
+      ${list.length ? `<ul class="stack">${list.map(t => taskLine(t, { star: true })).join("")}</ul>` : `<div class="empty">Noch keine Aufgaben in diesem Projekt.</div>`}`;
+  }
+  return `
+    <form id="formProject" class="form" style="margin-top:8px">
+      <div class="row"><input id="pName" placeholder="Neues Projekt" maxlength="60" required><button class="btn" type="submit">Anlegen</button></div>
+    </form>
+    <h2>Projekte</h2>
+    ${state.projects.length ? `<ul class="stack">${state.projects.map(p => {
+      const l = state.tasks.filter(t => t.projectId === p.id);
+      const d = l.filter(t => t.done).length;
+      const pct = l.length ? Math.round(d / l.length * 100) : 0;
+      return `<li><button class="item" style="width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer" data-open="${p.id}">
+        <div class="body"><div class="t" style="font-weight:650">${esc(p.name)}</div>
+        <div class="meta">${d}/${l.length} erledigt</div><div class="bar"><span style="width:${pct}%"></span></div></div>
+        <span style="color:var(--muted);font-size:20px">&rsaquo;</span></button></li>`;
+    }).join("")}</ul>` : `<div class="empty">Lege dein erstes Projekt an.</div>`}`;
+}
+
+function renderTodos() {
+  const shown = state.tasks
+    .filter(t => filter === "offen" ? !t.done : filter === "erledigt" ? t.done : true)
+    .sort((a, b) => (a.done - b.done) || ((a.due || "9999").localeCompare(b.due || "9999")));
+  const projOpts = [`<option value="">Ohne Projekt</option>`].concat(state.projects.map(p => `<option value="${p.id}">${esc(p.name)}</option>`)).join("");
+  const chips = [["offen", "Offen"], ["erledigt", "Erledigt"], ["alle", "Alle"]]
+    .map(([k, l]) => `<button class="chip" data-filter="${k}" aria-pressed="${filter === k}">${l}</button>`).join("");
+  return `
+    <form id="formTodo" class="card form" style="margin-top:8px">
+      <input id="tTitle" placeholder="Neues To-do" maxlength="200" required>
+      <div class="row">
+        <select id="tProj" aria-label="Projekt">${projOpts}</select>
+        <input id="tDue" type="date" aria-label="Fällig am">
+      </div>
+      <div class="row">
+        <select id="tPrio" aria-label="Priorität"><option value="mittel">Mittel</option><option value="hoch">Hoch</option><option value="niedrig">Niedrig</option></select>
+        <button class="btn" type="submit">Hinzufügen</button>
+      </div>
+    </form>
+    <div class="chips" role="group" aria-label="Filter" style="margin-top:12px">${chips}</div>
+    ${shown.length ? `<ul class="stack">${shown.map(t => taskLine(t, { star: true })).join("")}</ul>` : `<div class="empty">Keine To-dos in dieser Ansicht.</div>`}`;
+}
+
+function renderIdeen() {
+  return `
+    <form id="formIdee" class="form" style="margin-top:8px">
+      <div class="row"><input id="iText" placeholder="Einfall festhalten" maxlength="300" required><button class="btn" type="submit">Speichern</button></div>
+    </form>
+    <h2>Ideen</h2>
+    ${state.ideas.length ? `<ul class="stack">${state.ideas.map(i => `
+      <li class="item"><div class="body"><div class="t">${esc(i.text)}</div></div>
+      <button class="del" data-delidea="${i.id}" aria-label="Idee löschen">&times;</button></li>`).join("")}</ul>`
+      : `<div class="empty">Noch keine Ideen.</div>`}`;
+}
+
+function render() {
+  renderStats();
+  document.querySelectorAll(".tab").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
+  const views = { heute: renderHeute, projekte: renderProjekte, todos: renderTodos, ideen: renderIdeen };
+  $("#view").innerHTML = views[tab]();
+}
+
+document.querySelector(".tabs").addEventListener("click", (e) => {
+  const b = e.target.closest(".tab"); if (!b) return;
+  tab = b.dataset.tab; openProject = null; render(); window.scrollTo(0, 0);
+});
+
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("button"); if (!el || el.classList.contains("tab")) return;
+  const d = el.dataset;
+  if (d.toggle) { const t = state.tasks.find(x => x.id === d.toggle); if (t) t.done = !t.done; }
+  else if (d.star) {
+    const t = state.tasks.find(x => x.id === d.star);
+    if (t) {
+      if (!t.today && state.tasks.filter(x => x.today && !x.done).length >= MAX_TODAY) { toast(`Maximal ${MAX_TODAY} Aufgaben für heute`); return; }
+      t.today = !t.today;
+    }
+  }
+  else if (d.del) { state.tasks = state.tasks.filter(x => x.id !== d.del); toast("Gelöscht"); }
+  else if (d.delidea) { state.ideas = state.ideas.filter(x => x.id !== d.delidea); toast("Idee gelöscht"); }
+  else if (d.filter) filter = d.filter;
+  else if (d.open) openProject = d.open;
+  else if (d.hasOwnProperty("back")) openProject = null;
+  else if (d.delproject) {
+    state.tasks = state.tasks.filter(t => t.projectId !== d.delproject);
+    state.projects = state.projects.filter(p => p.id !== d.delproject);
+    openProject = null; toast("Projekt gelöscht");
+  }
+  else return;
+  save(); render();
+});
+
+document.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const f = e.target.id;
+  if (f === "formProject") {
+    const name = $("#pName").value.trim(); if (!name) return;
+    state.projects.push({ id: uid(), name }); toast("Projekt angelegt");
+  } else if (f === "formTodo") {
+    const title = $("#tTitle").value.trim(); if (!title) return;
+    state.tasks.push({ id: uid(), title, projectId: $("#tProj").value || null, due: $("#tDue").value || "", prio: $("#tPrio").value, done: false, today: false });
+    toast("To-do hinzugefügt");
+  } else if (f === "formProjTask") {
+    const title = $("#ptTitle").value.trim(); if (!title) return;
+    state.tasks.push({ id: uid(), title, projectId: openProject, due: "", prio: "mittel", done: false, today: false });
+    toast("Aufgabe hinzugefügt");
+  } else if (f === "formIdee") {
+    const text = $("#iText").value.trim(); if (!text) return;
+    state.ideas.unshift({ id: uid(), text }); toast("Idee gespeichert");
+  } else return;
+  save(); render();
+});
+
+render();
+</script>
+</body>
+</html>
