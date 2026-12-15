@@ -152,8 +152,24 @@ function pushCreate(t) {
     .then(d => { t.gid = d.id; save(); })
     .catch(() => toast("Google Tasks: Anlegen fehlgeschlagen"));
 }
+let calEvents = null; // Termine von heute (nur im Speicher, nicht lokal gespeichert)
+async function loadEvents() {
+  if (!syncReady()) return;
+  try {
+    const url = new URL(syncCfg.url);
+    url.searchParams.set("token", syncCfg.token);
+    url.searchParams.set("events", "1");
+    const res = await fetch(url.toString());
+    const d = await res.json();
+    if (d.error) throw new Error(d.error);
+    calEvents = d.events || [];
+  } catch (e) { calEvents = null; }
+  render();
+}
+const hm = (iso) => new Date(iso).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
 async function syncNow() {
   if (!syncReady()) return;
+  loadEvents();
   try {
     const url = new URL(syncCfg.url);
     url.searchParams.set("token", syncCfg.token);
@@ -186,12 +202,34 @@ async function syncNow() {
   }
 }
 
+// ---------- Hilfsfunktionen ----------
+const REP = { daily: "täglich", weekly: "wöchentlich", monthly: "monatlich" };
+const mailUrl = (u) => String(u).replace("mail.google.com/mail/#", "mail.google.com/mail/u/0/#");
+function nextDue(due, rep) {
+  const base = new Date((due || todayISO()) + "T00:00:00");
+  if (rep === "daily") base.setDate(base.getDate() + 1);
+  if (rep === "weekly") base.setDate(base.getDate() + 7);
+  if (rep === "monthly") base.setMonth(base.getMonth() + 1);
+  const p = (n) => String(n).padStart(2, "0");
+  return `${base.getFullYear()}-${p(base.getMonth() + 1)}-${p(base.getDate())}`;
+}
+function spawnNext(t) {
+  const nt = { id: uid(), title: t.title, projectId: t.projectId, due: nextDue(t.due, t.repeat), prio: t.prio, done: false, today: false, repeat: t.repeat };
+  state.tasks.push(nt); pushCreate(nt); toast("Nächste Wiederholung angelegt");
+}
+function pushUpdate(t) {
+  const listId = listIdOf(t);
+  if (!syncReady() || !t.gid || !listId) return;
+  callBridge("update", { listId, taskId: t.gid, due: t.due }).catch(() => toast("Google Tasks: Termin nicht übertragen"));
+}
+
 // ---------- Ansichten ----------
 function isOverdue(t) { return t.due && !t.done && t.due < todayISO(); }
 function taskLine(t, opts = {}) {
   const meta = [];
   if (t.projectId) meta.push(esc(projName(t.projectId)));
-  if (t.link) meta.push(`<a href="${esc(t.link)}" target="_blank" rel="noopener" style="color:var(--accent);font-weight:600">✉ Mail öffnen</a>`);
+  if (t.link) meta.push(`<a href="${esc(mailUrl(t.link))}" target="_blank" rel="noopener" style="color:var(--accent);font-weight:600">✉ Mail öffnen</a>`);
+  if (t.repeat) meta.push(`↻ ${REP[t.repeat]}`);
   if (t.due) meta.push(isOverdue(t) ? `<span class="over">Überfällig, ${fmtDate(t.due)}</span>` : `Fällig ${fmtDate(t.due)}`);
   meta.push(PRIO[t.prio]);
   return `
@@ -200,6 +238,7 @@ function taskLine(t, opts = {}) {
       <div class="body">
         <div class="t">${esc(t.title)}</div>
         <div class="meta">${meta.join("<span>·</span>")}</div>
+        ${!t.done ? `<input type="date" data-due="${t.id}" value="${t.due || ""}" aria-label="Termin ändern" style="margin-top:6px;min-height:36px;width:auto;font-size:14px">` : ""}
       </div>
       ${opts.star ? `<button class="star" data-star="${t.id}" aria-pressed="${t.today}" aria-label="Für heute markieren">${t.today ? "&#9733;" : "&#9734;"}</button>` : ""}
       <button class="del" data-del="${t.id}" aria-label="Löschen: ${esc(t.title)}">&times;</button>
@@ -222,7 +261,11 @@ function renderHeute() {
   const todays = state.tasks.filter(t => t.today).sort((a, b) => a.done - b.done);
   const pct = todays.length ? Math.round(todays.filter(t => t.done).length / todays.length * 100) : 0;
   const overdue = state.tasks.filter(isOverdue).sort((a, b) => a.due.localeCompare(b.due));
+  const termine = calEvents === null ? "" : `<h2>Termine heute</h2>${calEvents.length
+    ? `<ul class="stack">${calEvents.map(ev => `<li class="item"><span style="min-width:96px;color:var(--muted)">${ev.allDay ? "Ganztägig" : hm(ev.start) + "–" + hm(ev.end)}</span><span class="t">${esc(ev.title)}${ev.location ? ` <span class="hint">· ${esc(ev.location)}</span>` : ""}</span></li>`).join("")}</ul>`
+    : `<div class="empty">Keine Termine heute.</div>`}`;
   return `
+    ${termine}
     <h2>Deine ${MAX_TODAY} für heute</h2>
     <div class="card">
       <div class="hint" style="margin:0">Wähle bis zu ${MAX_TODAY} Aufgaben mit dem Stern in den To-dos.</div>
@@ -253,15 +296,17 @@ function renderProjekte() {
       ${list.length ? `<ul class="stack">${list.map(t => taskLine(t, { star: true })).join("")}</ul>` : `<div class="empty">Noch keine Aufgaben in diesem Projekt.</div>`}`;
   }
   return `
-    <div class="card" style="margin-top:8px;margin-bottom:12px">
-      <div style="font-weight:650;margin-bottom:8px">Google-Tasks-Verbindung</div>
+    <details class="card" style="margin-top:8px;margin-bottom:12px">
+      <summary style="font-weight:650;cursor:pointer;padding:4px 0">Google-Tasks-Verbindung ${syncReady() ? "(verbunden)" : "(nicht verbunden)"}</summary>
+      <div style="margin-top:10px">
       <form id="formSync" class="form" style="margin:0">
         <input id="syncUrl" type="url" placeholder="Apps-Script-Adresse" value="${esc(syncCfg ? syncCfg.url : "")}" required>
         <input id="syncToken" type="password" placeholder="Geheimer Schlüssel" value="${esc(syncCfg ? syncCfg.token : "")}" required>
         <div class="row"><button class="btn" type="submit">Speichern und synchronisieren</button></div>
       </form>
       <div class="hint">${syncReady() ? "Verbunden. Änderungen werden automatisch übertragen." : "Noch nicht verbunden."}</div>
-    </div>
+      </div>
+    </details>
     <div class="card" style="margin-bottom:12px">
       <label class="btn ghost" style="display:flex;justify-content:center;align-items:center;cursor:pointer;width:100%">Google-Tasks-Export importieren<input id="gtImport" type="file" accept=".json,application/json" hidden></label>
       <div class="hint">Wähle die Datei Tasks.json aus dem Takeout-Export. Jede Liste wird ein Projekt, offene Aufgaben werden übernommen. Erneutes Importieren doppelt keine Aufgaben.</div>
@@ -297,6 +342,7 @@ function renderTodos() {
       </div>
       <div class="row">
         <select id="tPrio" aria-label="Priorität"><option value="mittel">Mittel</option><option value="hoch">Hoch</option><option value="niedrig">Niedrig</option></select>
+        <select id="tRepeat" aria-label="Wiederholung"><option value="">Keine Wiederholung</option><option value="daily">Täglich</option><option value="weekly">Wöchentlich</option><option value="monthly">Monatlich</option></select>
         <button class="btn" type="submit">Hinzufügen</button>
       </div>
     </form>
@@ -334,7 +380,7 @@ document.querySelector(".tabs").addEventListener("click", (e) => {
 document.addEventListener("click", (e) => {
   const el = e.target.closest("button"); if (!el || el.classList.contains("tab")) return;
   const d = el.dataset;
-  if (d.toggle) { const t = state.tasks.find(x => x.id === d.toggle); if (t) { t.done = !t.done; pushComplete(t); } }
+  if (d.toggle) { const t = state.tasks.find(x => x.id === d.toggle); if (t) { t.done = !t.done; pushComplete(t); if (t.done && t.repeat) spawnNext(t); } }
   else if (d.star) {
     const t = state.tasks.find(x => x.id === d.star);
     if (t) {
@@ -372,6 +418,16 @@ document.addEventListener("click", (e) => {
   }
   else return;
   save(); render();
+});
+
+// Termin direkt in der Aufgabe ändern
+document.addEventListener("change", (e) => {
+  const id = e.target.dataset && e.target.dataset.due;
+  if (!id) return;
+  const t = state.tasks.find(x => x.id === id);
+  if (!t) return;
+  t.due = e.target.value || "";
+  save(); render(); pushUpdate(t); toast("Termin geändert");
 });
 
 // Import aus Google-Tasks-Export (Takeout, Tasks.json)
@@ -421,7 +477,7 @@ document.addEventListener("submit", (e) => {
     state.projects.push({ id: uid(), name }); toast("Projekt angelegt");
   } else if (f === "formTodo") {
     const title = $("#tTitle").value.trim(); if (!title) return;
-    const nt = { id: uid(), title, projectId: $("#tProj").value || null, due: $("#tDue").value || "", prio: $("#tPrio").value, done: false, today: false };
+    const nt = { id: uid(), title, projectId: $("#tProj").value || null, due: $("#tDue").value || "", prio: $("#tPrio").value, repeat: $("#tRepeat").value || "", done: false, today: false };
     state.tasks.push(nt); pushCreate(nt); toast("To-do hinzugefügt");
   } else if (f === "formProjTask") {
     const title = $("#ptTitle").value.trim(); if (!title) return;
