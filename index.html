@@ -213,6 +213,27 @@ h2{color:var(--copper)}
 input,select{background:rgba(255,255,255,.72)}
 .chip{background:rgba(255,255,255,.72)}
 .empty{background:rgba(255,255,255,.3)}
+/* ---- Einheitlicher Stil wie bei "Keine Ideen": abgerundet, transparent, weicher Rahmen ---- */
+.card{border-radius:16px;border:1px dashed rgba(185,166,207,.9)}
+.card::before{inset:8px;border-radius:12px}
+.item{border-radius:16px;border:1px dashed rgba(185,166,207,.9);border-left:1px dashed rgba(185,166,207,.9)}
+input,select{border-radius:12px;border:1px dashed rgba(185,166,207,.9)}
+.btn{border-radius:12px}
+.btn.ghost{border:1px dashed rgba(185,166,207,.9)}
+.chip{border:1px dashed rgba(185,166,207,.9)}
+.toast{border-radius:16px}
+.top{border-radius:0 0 28px 28px}
+/* ---- Graue Flaechen in Lila-Toenen ---- */
+.card{background:rgba(246,240,252,.72)}
+.item{background:rgba(250,246,254,.7)}
+.item.done{background:rgba(232,220,244,.7)}
+input,select,.chip{background:rgba(248,243,253,.72)}
+.bar{background:rgba(205,185,230,.55)}
+.btn.ghost{background:rgba(240,232,250,.85)}
+.empty{background:rgba(236,226,248,.35)}
+.round{background:rgba(250,246,254,.9);border-color:#9a84b6}
+.item.done .round{background:#3d2a5c;border-color:#3d2a5c}
+.toast{background:rgba(26,16,36,.94)}
 </style>
 </head>
 <body>
