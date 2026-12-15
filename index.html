@@ -203,6 +203,16 @@ h2{color:var(--copper)}
 .tab{color:#9d8aab}
 .tab[aria-selected="true"]{color:#faf7fb}
 .tab[aria-selected="true"] .ic{color:#e0a0b8}
+.card,.item,.card *:not(.hint):not(.meta):not(.btn){color:var(--ink)}
+.item .t,.card .t{color:#140d16}
+.item.done .t{color:#6b5f73}
+.meta{color:#5b4f63}
+.card{background:rgba(250,247,251,.72)}
+.item{background:rgba(255,255,255,.70)}
+.item.done{background:rgba(240,236,244,.70)}
+input,select{background:rgba(255,255,255,.72)}
+.chip{background:rgba(255,255,255,.72)}
+.empty{background:rgba(255,255,255,.3)}
 </style>
 </head>
 <body>
@@ -446,10 +456,13 @@ function renderProjekte() {
       <div class="hint">${syncReady() ? "Verbunden. Änderungen werden automatisch übertragen." : "Noch nicht verbunden."}</div>
       </div>
     </details>
-    <div class="card" style="margin-bottom:12px">
-      <label class="btn ghost" style="display:flex;justify-content:center;align-items:center;cursor:pointer;width:100%">Google-Tasks-Export importieren<input id="gtImport" type="file" accept=".json,application/json" hidden></label>
+    <details class="card" style="margin-bottom:12px">
+      <summary style="font-weight:650;cursor:pointer;padding:4px 0">Google-Tasks-Export importieren</summary>
+      <div style="margin-top:10px">
+      <label class="btn ghost" style="display:flex;justify-content:center;align-items:center;cursor:pointer;width:100%">Datei Tasks.json auswählen<input id="gtImport" type="file" accept=".json,application/json" hidden></label>
       <div class="hint">Wähle die Datei Tasks.json aus dem Takeout-Export. Jede Liste wird ein Projekt, offene Aufgaben werden übernommen. Erneutes Importieren doppelt keine Aufgaben.</div>
-    </div>
+      </div>
+    </details>
     <form id="formProject" class="form" style="margin-top:8px">
       <div class="row"><input id="pName" placeholder="Neues Projekt" maxlength="60" required><button class="btn" type="submit">Anlegen</button></div>
     </form>
